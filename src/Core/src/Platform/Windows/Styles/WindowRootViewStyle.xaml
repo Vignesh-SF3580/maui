@@ -95,17 +95,22 @@
                             <Thickness x:Key="NavigationViewItemContentPresenterMargin">0,0,0,0</Thickness>
                         </Page.Resources>
                         <Grid x:Name="RootGrid" RowSpacing="0" ColumnSpacing="0" Margin="0" Padding="0">
-                            <ContentControl x:Name="AppTitleBarContainer"
-                                            IsTabStop="False"
-                                            VerticalAlignment="Top"
-                                            VerticalContentAlignment="Stretch"
-                                            HorizontalContentAlignment="Stretch"
-                                            Canvas.ZIndex="1"
-                                            Margin="{TemplateBinding WindowTitleBarContainerMargin}"
-                                            DataContext="{Binding RelativeSource={RelativeSource TemplatedParent}}"
-                                            ContentTemplateSelector="{StaticResource MauiAppTitleBarContainerTemplateSelector}"
-                                            >
-                            </ContentControl>
+                            <Grid VerticalAlignment="Top"
+                                  Canvas.ZIndex="1"
+                                  Margin="{TemplateBinding WindowTitleBarContainerMargin}">
+                                <!-- The locked pane paints behind the title bar even though its items already start below it. -->
+                                <Border x:Name="LockedFlyoutTitleBarBackground"
+                                        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
+                                        IsHitTestVisible="False"
+                                        Visibility="Collapsed" />
+                                <ContentControl x:Name="AppTitleBarContainer"
+                                                IsTabStop="False"
+                                                VerticalAlignment="Top"
+                                                VerticalContentAlignment="Stretch"
+                                                HorizontalContentAlignment="Stretch"
+                                                DataContext="{Binding RelativeSource={RelativeSource TemplatedParent}}"
+                                                ContentTemplateSelector="{StaticResource MauiAppTitleBarContainerTemplateSelector}" />
+                            </Grid>
                             <ContentPresenter Canvas.ZIndex="0"></ContentPresenter>
                         </Grid>
                     </Page>

@@ -26,6 +26,7 @@ namespace Microsoft.Maui.Platform
 
 		double _appTitleBarHeight;
 		bool _useCustomAppTitleBar;
+		FrameworkElement? _lockedFlyoutTitleBarBackground;
 		internal event EventHandler? OnApplyTemplateFinished;
 		internal event EventHandler? OnWindowTitleBarContentSizeChanged;
 		internal event EventHandler? ContentChanged;
@@ -148,6 +149,7 @@ namespace Microsoft.Maui.Platform
 			}
 
 			WindowTitleMargin = margin;
+			UpdateLockedFlyoutTitleBarBackground();
 			UpdateRootNavigationViewMargins(topMargin);
 			this.RefreshThemeResources();
 		}
@@ -157,6 +159,8 @@ namespace Microsoft.Maui.Platform
 			base.OnApplyTemplate();
 
 			AppTitleBarContainer = (FrameworkElement)GetTemplateChild("AppTitleBarContainer");
+			_lockedFlyoutTitleBarBackground = GetTemplateChild("LockedFlyoutTitleBarBackground") as FrameworkElement;
+			UpdateLockedFlyoutTitleBarBackground();
 			AppTitleBarContentControl = (ContentControl?)GetTemplateChild("AppTitleBarContentControl") ??
 				AppTitleBarContainer.GetDescendantByName<ContentControl>("AppTitleBarContentControl");
 
@@ -368,6 +372,7 @@ namespace Microsoft.Maui.Platform
 				var backButtonToken = NavigationViewControl.RegisterPropertyChangedCallback(NavigationView.IsBackButtonVisibleProperty, AppBarNavigationIconsChanged);
 				var paneToggleToken = NavigationViewControl.RegisterPropertyChangedCallback(NavigationView.IsPaneToggleButtonVisibleProperty, AppBarNavigationIconsChanged);
 				var backButtonWidthToken = NavigationViewControl.RegisterPropertyChangedCallback(MauiNavigationView.NavigationBackButtonWidthProperty, AppBarNavigationIconsChanged);
+				var paneDisplayModeToken = mnv.RegisterPropertyChangedCallback(NavigationView.PaneDisplayModeProperty, OnPaneDisplayModeChanged);
 
 				_contentChanged = new ActionDisposable(() =>
 				{
@@ -377,6 +382,7 @@ namespace Microsoft.Maui.Platform
 					NavigationViewControl.UnregisterPropertyChangedCallback(NavigationView.IsBackButtonVisibleProperty, backButtonToken);
 					NavigationViewControl.UnregisterPropertyChangedCallback(NavigationView.IsPaneToggleButtonVisibleProperty, paneToggleToken);
 					NavigationViewControl.UnregisterPropertyChangedCallback(MauiNavigationView.NavigationBackButtonWidthProperty, backButtonWidthToken);
+					mnv.UnregisterPropertyChangedCallback(NavigationView.PaneDisplayModeProperty, paneDisplayModeToken);
 					NavigationViewControl = null;
 				});
 
@@ -386,7 +392,22 @@ namespace Microsoft.Maui.Platform
 				}
 			}
 
+			UpdateLockedFlyoutTitleBarBackground();
 			ContentChanged?.Invoke(this, EventArgs.Empty);
+		}
+
+		void OnPaneDisplayModeChanged(DependencyObject sender, DependencyProperty property) =>
+			UpdateLockedFlyoutTitleBarBackground();
+
+		void UpdateLockedFlyoutTitleBarBackground()
+		{
+			if (_lockedFlyoutTitleBarBackground is { } background)
+			{
+				background.Visibility = _useCustomAppTitleBar && _titleBar is null &&
+					NavigationViewControl?.PaneDisplayMode == NavigationViewPaneDisplayMode.Left
+					? UI.Xaml.Visibility.Visible
+					: UI.Xaml.Visibility.Collapsed;
+			}
 		}
 
 		void OnNavigationViewControlOnApplyTemplateFinished(object? sender, EventArgs e)
@@ -468,6 +489,7 @@ namespace Microsoft.Maui.Platform
 			}
 
 			_titleBar = titlebar;
+			UpdateLockedFlyoutTitleBarBackground();
 
 			if (_titleBar is null || mauiContext is null)
 			{
