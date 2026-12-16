@@ -690,13 +690,17 @@
               Link="%(Filename)_%(InputsFileHash)%(Extension)" />
         </ItemGroup>
         <PropertyGroup Condition="'@(MauiSplashScreen->Count())' &gt; '1'">
-            <_MauiSelectedSplashScreen>$(_MauiFirstSplashScreenIdentity)</_MauiSelectedSplashScreen>
+            <_MauiSelectedSplashScreen Condition="'$(_ResizetizerIsAndroidApp)' == 'True' Or '$(_ResizetizerIsWindowsAppSdk)' == 'True'">$(_MauiFirstSplashScreenIdentity)</_MauiSelectedSplashScreen>
             <_MauiAppleSplashScreenIdentities>@(_MauiSplashScreenWithHashesInFilename->'%(Identity)', '|')</_MauiAppleSplashScreenIdentities>
-            <_MauiSelectedSplashScreen Condition="'$(_MauiAppleSplashScreenIdentities)' != ''">$(_MauiAppleSplashScreenIdentities.Split('|')[0])</_MauiSelectedSplashScreen>
+            <_MauiSelectedSplashScreen Condition="'$(_MauiAppleSplashScreenIdentities)' != '' And ('$(_ResizetizerIsiOSSpecificApp)' == 'True' Or '$(_MauiShouldUseThemedAppleSplashScreen)' == 'true')">$(_MauiAppleSplashScreenIdentities.Split('|')[0])</_MauiSelectedSplashScreen>
         </PropertyGroup>
         <Warning
-            Condition="'@(MauiSplashScreen->Count())' &gt; '1'"
+            Condition="'@(MauiSplashScreen->Count())' &gt; '1' And '$(_MauiSelectedSplashScreen)' != ''"
             Text="More than one 'MauiSplashScreen' is defined; only '$(_MauiSelectedSplashScreen)' will be used. Remove additional Include entries or use Update to change metadata on the existing item."
+        />
+        <Warning
+            Condition="'@(MauiSplashScreen->Count())' &gt; '1' And '$(_MauiSelectedSplashScreen)' == ''"
+            Text="More than one 'MauiSplashScreen' is defined. No splash screen will be generated for this target."
         />
         <GenerateSplashStoryboard
             Condition="'$(_ResizetizerIsiOSSpecificApp)' == 'True' and '$(_MauiShouldGenerateSplashScreen)' == 'true' and '$(_MauiShouldUseThemedAppleSplashScreen)' != 'true'"

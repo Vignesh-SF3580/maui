@@ -172,6 +172,23 @@ namespace Microsoft.Maui.Resizetizer.Tests
 			}
 		}
 
+		[Fact]
+		public void ApplePublishAssetDoesNotCollideWithBundleResource()
+		{
+			var bundle = new TaskItem("bundle.txt");
+			bundle.SetMetadata("LogicalName", "shared.txt");
+			var publish = new TaskItem("publish.txt");
+			publish.SetMetadata("LogicalName", "shared.txt");
+			publish.SetMetadata("PublishFolderType", "Assembly");
+			var task = GetNewTask(null, bundle, publish);
+			task.BuildEngine = this;
+			task.UseAppleBundleResourcePaths = true;
+
+			Assert.True(task.Execute());
+			Assert.Empty(LogWarningEvents);
+			Assert.Contains(publish, task.Output);
+		}
+
 		public static IEnumerable<object[]> UseProjectDirectoryData()
 		{
 			yield return new object[] { LibraryProjectDirectory + @"\foo.mp3", "foo.mp3", null, null };

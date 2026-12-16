@@ -109,9 +109,10 @@ namespace Microsoft.Maui.Resizetizer.Tests
 		}
 
 		[Theory]
-		[InlineData(true, "second.png")]
-		[InlineData(false, "first.png")]
-		public void ProcessMauiSplashScreensWarnsWithSelectedSource(bool isApple, string expectedSplash)
+		[InlineData(true, true, "only 'second.png' will be used.")]
+		[InlineData(false, false, "only 'first.png' will be used.")]
+		[InlineData(true, false, "No splash screen will be generated for this target.")]
+		public void ProcessMauiSplashScreensWarnsWithActualSelection(bool isApple, bool isIos, string expectedWarning)
 		{
 			var splashElements = GetSplashMetadataElements(GetTargetFile(), includeWarnings: true);
 			var projectFile = Path.Combine(DestinationDirectory, "WarnAboutMultipleSplashScreens.proj");
@@ -122,7 +123,9 @@ namespace Microsoft.Maui.Resizetizer.Tests
 				<Project>
 				  <PropertyGroup>
 				    <_ResizetizerIsiOSApp>{{isApple}}</_ResizetizerIsiOSApp>
-				    <_ResizetizerIsiOSSpecificApp>{{isApple}}</_ResizetizerIsiOSSpecificApp>
+				    <_ResizetizerIsiOSSpecificApp>{{isIos}}</_ResizetizerIsiOSSpecificApp>
+				    <_ResizetizerIsAndroidApp>{{!isApple}}</_ResizetizerIsAndroidApp>
+				    <_ResizetizerPlatformIsMacCatalyst>{{isApple && !isIos}}</_ResizetizerPlatformIsMacCatalyst>
 				  </PropertyGroup>
 				  <ItemGroup>
 				    <MauiSplashScreen Include="first.png" />
@@ -137,7 +140,7 @@ namespace Microsoft.Maui.Resizetizer.Tests
 
 			var output = RunDotnetMSBuild(projectFile);
 
-			Assert.Contains($"More than one 'MauiSplashScreen' is defined; only '{expectedSplash}' will be used.", output, StringComparison.Ordinal);
+			Assert.Contains(expectedWarning, output, StringComparison.Ordinal);
 		}
 
 		[Fact]

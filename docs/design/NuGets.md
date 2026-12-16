@@ -152,7 +152,7 @@ The targets and props in Resizetizer are pretty standard and really all fit into
 
 The properties, targets and tasks are all imported on all platforms and are conditioned per TFM.
 
-Resizetizer warns when different `MauiFont` sources have the same output filename (`MAUI1004`) or different `MauiAsset` sources have the same resolved package path (`MAUI1005`). On Apple platforms, an explicit `LogicalName` takes precedence over `Link` for this check, as it does for bundle resources. Repeating the same source does not trigger these warnings. When multiple `MauiSplashScreen` items are declared, the warning identifies the source selected for generation. If a glob already includes a resource, use `Update` rather than a second `Include` to change its metadata.
+Resizetizer warns when different `MauiFont` sources have the same output filename (`MAUI1004`) or different `MauiAsset` sources have the same resolved package path (`MAUI1005`). On Apple platforms, the bundle-resource check excludes assets with `PublishFolderType` and uses an explicit `LogicalName` ahead of `Link`. Repeating the same source does not trigger these warnings. When multiple `MauiSplashScreen` items are declared, the warning names the selected source only if a splash screen will be generated. If a glob already includes a resource, use `Update` rather than a second `Include` to change its metadata.
 
 #### Targets in Blazor WebView
 

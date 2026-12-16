@@ -85,7 +85,10 @@ namespace Microsoft.Maui.Resizetizer
 						.Where(prefix => prefix.Length > 1)
 						.ToArray()
 					: Array.Empty<string>();
-				foreach (var group in Input.GroupBy(item => GetDestinationKey(item, isWindowsTarget, applePrefixes), destinationComparer))
+				var assetsToCheck = UseAppleBundleResourcePaths
+					? Input.Where(item => string.IsNullOrEmpty(item.GetMetadata("PublishFolderType")))
+					: Input;
+				foreach (var group in assetsToCheck.GroupBy(item => GetDestinationKey(item, isWindowsTarget, applePrefixes), destinationComparer))
 				{
 					var sources = group.GroupBy(item => item.GetMetadata("FullPath"), sourceComparer).Select(items => items.First()).ToArray();
 					if (sources.Length > 1)
