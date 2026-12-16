@@ -108,6 +108,38 @@ namespace Microsoft.Maui.Resizetizer.Tests
 			Assert.Contains("Themed MauiSplashScreen assets require iOS or iPadOS 14.0 or later", output, StringComparison.Ordinal);
 		}
 
+		[Theory]
+		[InlineData(true, "second.png")]
+		[InlineData(false, "first.png")]
+		public void ProcessMauiSplashScreensWarnsWithSelectedSource(bool isApple, string expectedSplash)
+		{
+			var splashElements = GetSplashMetadataElements(GetTargetFile(), includeWarnings: true);
+			var projectFile = Path.Combine(DestinationDirectory, "WarnAboutMultipleSplashScreens.proj");
+			Directory.CreateDirectory(DestinationDirectory);
+
+			File.WriteAllText(projectFile,
+				$$"""
+				<Project>
+				  <PropertyGroup>
+				    <_ResizetizerIsiOSApp>{{isApple}}</_ResizetizerIsiOSApp>
+				    <_ResizetizerIsiOSSpecificApp>{{isApple}}</_ResizetizerIsiOSSpecificApp>
+				  </PropertyGroup>
+				  <ItemGroup>
+				    <MauiSplashScreen Include="first.png" />
+				    <MauiSplashScreen Include="second.png" Link="linked.png" />
+				    <_MauiSplashScreenWithHashes Include="@(MauiSplashScreen)" InputsFileHash="test" />
+				  </ItemGroup>
+				  <Target Name="Validate">
+				{{splashElements}}
+				  </Target>
+				</Project>
+				""");
+
+			var output = RunDotnetMSBuild(projectFile);
+
+			Assert.Contains($"More than one 'MauiSplashScreen' is defined; only '{expectedSplash}' will be used.", output, StringComparison.Ordinal);
+		}
+
 		[Fact]
 		public void ProcessMauiSplashScreensPassesNormalizedSplashItemsToAndroid()
 		{
@@ -163,7 +195,9 @@ namespace Microsoft.Maui.Resizetizer.Tests
 			var themedSplashMetadata = Assert.Single(propertyGroups, e => e.Elements().Any(child => child.Name.LocalName == "_MauiHasThemedSplashScreen"));
 
 			var elements = includeWarnings
-				? new[] { firstSplashMetadata, themedSplashMetadata }.Concat(processSplashScreens.Elements().Where(e => e.Name.LocalName == "Warning"))
+				? processSplashScreens.Elements().Where(e =>
+					e == firstSplashMetadata || e == themedSplashMetadata || e.Name.LocalName == "Warning" ||
+					e.Elements().Any(child => child.Name.LocalName is "_MauiSplashScreenWithHashesInFilename" or "_MauiSelectedSplashScreen"))
 				: new[] { firstSplashMetadata, themedSplashMetadata };
 
 			return string.Join(Environment.NewLine, elements.Select(e => StripNamespace(e).ToString(SaveOptions.DisableFormatting)));
