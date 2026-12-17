@@ -91,6 +91,53 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			Assert.True(image.Passed, "Image should be measured unconstrained even if the FlexLayout is constrained.");
 		}
 
+		[Theory]
+		[InlineData(300)]
+		[InlineData(330)]
+		public void FlexLayoutShrinksAllItemsToFitAvailableWidth(double width)
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout { HorizontalOptions = LayoutOptions.Start };
+			grid.Add(layout);
+
+			var children = new FixedSizeLabel[6];
+			for (var i = 0; i < children.Length; i++)
+			{
+				children[i] = new FixedSizeLabel(100, 50);
+				layout.Add(children[i]);
+			}
+
+			var desiredSize = layout.CrossPlatformMeasure(width, 50);
+			layout.CrossPlatformArrange(new Rect(Point.Zero, desiredSize));
+
+			var childWidth = width / children.Length;
+			for (var i = 0; i < children.Length; i++)
+				Assert.Equal(new Rect(i * childWidth, 0, childWidth, 50), children[i].Frame);
+		}
+
+		[Fact]
+		public void FlexLayoutRedistributesShrinkWhenAnItemReachesZeroWidth()
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			grid.Add(layout);
+
+			var fixedItem = new FixedSizeLabel(30, 50);
+			var wideItem = new FixedSizeLabel(100, 50);
+			var narrowItem = new FixedSizeLabel(10, 50);
+			FlexLayout.SetShrink(fixedItem, 0);
+			layout.Add(fixedItem);
+			layout.Add(wideItem);
+			layout.Add(narrowItem);
+
+			var desiredSize = layout.CrossPlatformMeasure(100, 50);
+			layout.CrossPlatformArrange(new Rect(Point.Zero, desiredSize));
+
+			Assert.Equal(new Rect(0, 0, 30, 50), fixedItem.Frame);
+			Assert.Equal(new Rect(30, 0, 70, 50), wideItem.Frame);
+			Assert.Equal(new Rect(100, 0, 0, 50), narrowItem.Frame);
+		}
+
 		[Fact]
 		public void FlexLayoutRecognizesVisibilityChange()
 		{
