@@ -694,11 +694,16 @@ namespace Microsoft.Maui.Controls
 			bool heightUnconstrained = double.IsPositiveInfinity(height);
 			_root.Width = widthUnconstrained ? 0 : (float)width;
 			_root.Height = heightUnconstrained ? 0 : (float)height;
-			_root.Layout(InMeasureMode, widthUnconstrained, heightUnconstrained);
+			bool needsMeasure = _root.Layout(InMeasureMode, widthUnconstrained, heightUnconstrained);
 
 			if (useMeasureHack)
 			{
 				RestoreValues();
+			}
+
+			if (needsMeasure)
+			{
+				InvalidateMeasure();
 			}
 		}
 

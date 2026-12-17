@@ -119,7 +119,12 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			protected override Size MeasureOverride(double widthConstraint, double heightConstraint)
 			{
 				MeasureCount++;
-				return widthConstraint < 100 ? new Size(40, 40) : new Size(100, 20);
+				if (widthConstraint < 100)
+				{
+					return new Size(Math.Min(40, widthConstraint), widthConstraint < 60 ? 60 : 40);
+				}
+
+				return new Size(100, 20);
 			}
 		}
 
@@ -137,12 +142,63 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			layout.Add(fixedItem);
 
 			var desiredSize = layout.CrossPlatformMeasure(100, double.PositiveInfinity);
-			Assert.Equal(new Size(100, 40), desiredSize);
+			Assert.Equal(new Size(100, 60), desiredSize);
 
 			int measureCount = label.MeasureCount;
 			layout.CrossPlatformArrange(new Rect(Point.Zero, desiredSize));
-			Assert.Equal(new Rect(0, 0, 50, 40), label.Frame);
+			Assert.Equal(new Rect(0, 0, 50, 60), label.Frame);
 			Assert.Equal(measureCount, label.MeasureCount);
+		}
+
+		[Theory]
+		[InlineData(140, 40)]
+		[InlineData(150, 20)]
+		public void NarrowerArrangeInvalidatesShrinkMeasurement(double firstWidth, double firstHeight)
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout { AlignItems = FlexAlignItems.Start };
+			grid.Add(layout);
+
+			var label = new WrappingLabel();
+			var fixedItem = new FixedSizeLabel(50, 20);
+			FlexLayout.SetShrink(fixedItem, 0);
+			layout.Add(label);
+			layout.Add(fixedItem);
+
+			int invalidations = 0;
+			layout.MeasureInvalidated += (_, _) => invalidations++;
+			var measured = layout.CrossPlatformMeasure(firstWidth, 100);
+			Assert.Equal(firstHeight, measured.Height);
+
+			int measureCount = label.MeasureCount;
+			var narrowerBounds = new Rect(0, 0, 100, measured.Height);
+			layout.CrossPlatformArrange(narrowerBounds);
+			layout.CrossPlatformArrange(narrowerBounds);
+			Assert.Equal(1, invalidations);
+			Assert.Equal(measureCount, label.MeasureCount);
+
+			measured = layout.CrossPlatformMeasure(100, 100);
+			layout.CrossPlatformArrange(new Rect(Point.Zero, measured));
+			Assert.Equal(new Rect(0, 0, 50, 60), label.Frame);
+			Assert.Equal(1, invalidations);
+		}
+
+		[Fact]
+		public void CompatibilityShrinkPreservesPreFixChildWidths()
+		{
+			var row = new Microsoft.Maui.Layouts.Flex.Item(300, 100)
+			{
+				Direction = Microsoft.Maui.Layouts.Flex.Direction.Row
+			};
+			for (int i = 0; i < 6; i++)
+			{
+				row.Add(new Microsoft.Maui.Layouts.Flex.Item(100, 20));
+			}
+
+			row.Layout(false, useLegacyShrink: true);
+
+			Assert.Equal(500, row[5].Frame[0]);
+			Assert.Equal(100, row[5].Frame[2]);
 		}
 
 		[Fact]
