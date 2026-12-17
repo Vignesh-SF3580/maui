@@ -520,12 +520,16 @@ namespace Microsoft.Maui.Controls
 			InitItemProperties(child, item);
 			if (child is not FlexLayout)
 			{
-				item.SelfSizing = (Flex.Item it, ref float w, ref float h, bool inMeasureMode) =>
+				Size? unshrunkRequest = null;
+				item.SelfSizing = (Flex.Item it, ref float w, ref float h, bool inMeasureMode, float? shrunkMainSize) =>
 				{
 					Size request;
+					bool mainAxisIsHorizontal = Direction == FlexDirection.Row || Direction == FlexDirection.RowReverse;
 
 					if (inMeasureMode)
 					{
+						// Arrange needs the original basis to distribute shrink again without measuring.
+						unshrunkRequest = shrunkMainSize.HasValue ? child.DesiredSize : null;
 						var sizeConstraints = item.GetConstraints();
 
 						sizeConstraints.Width = (inMeasureMode && sizeConstraints.Width == 0) ? double.PositiveInfinity : sizeConstraints.Width;
@@ -563,8 +567,6 @@ namespace Microsoft.Maui.Controls
 						// Explicit requests are content sizes, so include the margin that the
 						// child's measure pass will remove. Auto-sized items use the engine's
 						// cross-axis size (w/h), which already accounts for the margin.
-						bool mainAxisIsHorizontal = Direction == FlexDirection.Row || Direction == FlexDirection.RowReverse;
-
 						if (mainAxisIsHorizontal)
 						{
 							if (hasExplicitHeight)
@@ -590,6 +592,18 @@ namespace Microsoft.Maui.Controls
 							sizeConstraints.Height = double.PositiveInfinity;
 						}
 
+						if (shrunkMainSize is float mainSize)
+						{
+							if (mainAxisIsHorizontal)
+							{
+								sizeConstraints.Width = mainSize;
+							}
+							else
+							{
+								sizeConstraints.Height = mainSize;
+							}
+						}
+
 						request = child.Measure(sizeConstraints.Width, sizeConstraints.Height);
 					}
 					else
@@ -601,6 +615,17 @@ namespace Microsoft.Maui.Controls
 						// potentially stale DesiredSize from a previous measure pass. This fixes
 						// dynamic WidthRequest not updating on Android (see #31109).
 						request = child.DesiredSize;
+						if (unshrunkRequest is Size originalRequest)
+						{
+							if (mainAxisIsHorizontal)
+							{
+								request.Width = originalRequest.Width;
+							}
+							else
+							{
+								request.Height = originalRequest.Height;
+							}
+						}
 					}
 					w = (!inMeasureMode && !float.IsNaN(it.Width)) ? float.NaN : (float)request.Width;
 					h = (!inMeasureMode && !float.IsNaN(it.Height)) ? float.NaN : (float)request.Height;
@@ -665,9 +690,11 @@ namespace Microsoft.Maui.Controls
 
 			EnsureFlexItemPropertiesUpdated();
 
-			_root.Width = !double.IsPositiveInfinity((width)) ? (float)width : 0;
-			_root.Height = !double.IsPositiveInfinity((height)) ? (float)height : 0;
-			_root.Layout(InMeasureMode);
+			bool widthUnconstrained = double.IsPositiveInfinity(width);
+			bool heightUnconstrained = double.IsPositiveInfinity(height);
+			_root.Width = widthUnconstrained ? 0 : (float)width;
+			_root.Height = heightUnconstrained ? 0 : (float)height;
+			_root.Layout(InMeasureMode, widthUnconstrained, heightUnconstrained);
 
 			if (useMeasureHack)
 			{
