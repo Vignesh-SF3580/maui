@@ -22,7 +22,7 @@ public class FlexSelfSizingBenchmarker
 	[Benchmark]
 	public void Measure() => _root.Layout(inMeasureMode: true);
 
-	static void SizeChild(Item item, ref float width, ref float height, bool inMeasureMode)
+	static void SizeChild(Item item, ref float width, ref float height, bool inMeasureMode, float? _)
 	{
 		width = 10;
 		height = 10;

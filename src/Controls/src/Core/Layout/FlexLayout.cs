@@ -536,7 +536,8 @@ namespace Microsoft.Maui.Controls
 			{
 				(float Request, float Content) measuredWidth = (float.NaN, 0);
 				(float Request, float Content) measuredHeight = (float.NaN, 0);
-				item.SelfSizing = (Flex.Item it, ref float w, ref float h, bool inMeasureMode) =>
+				Size? unshrunkRequest = null;
+				item.SelfSizing = (Flex.Item it, ref float w, ref float h, bool inMeasureMode, float? shrunkMainSize) =>
 				{
 					Size request;
 					bool useExplicitContentSize = it.Parent.UseExplicitContentSize;
@@ -545,6 +546,8 @@ namespace Microsoft.Maui.Controls
 
 					if (inMeasureMode)
 					{
+						// Arrange needs the original basis to distribute shrink again without measuring.
+						unshrunkRequest = shrunkMainSize.HasValue ? child.DesiredSize : null;
 						var sizeConstraints = item.GetConstraints();
 
 						sizeConstraints.Width = (inMeasureMode && sizeConstraints.Width == 0) ? double.PositiveInfinity : sizeConstraints.Width;
@@ -620,12 +623,35 @@ namespace Microsoft.Maui.Controls
 							sizeConstraints.Height = double.PositiveInfinity;
 						}
 
+						if (shrunkMainSize is float mainSize)
+						{
+							if (mainAxisIsHorizontal)
+							{
+								sizeConstraints.Width = mainSize;
+							}
+							else
+							{
+								sizeConstraints.Height = mainSize;
+							}
+						}
+
 						request = child.Measure(sizeConstraints.Width, sizeConstraints.Height);
 					}
 					else
 					{
 						// Arrange pass, do not ever run a measure here!
 						request = child.DesiredSize;
+						if (unshrunkRequest is Size originalRequest)
+						{
+							if (mainAxisIsHorizontal)
+							{
+								request.Width = originalRequest.Width;
+							}
+							else
+							{
+								request.Height = originalRequest.Height;
+							}
+						}
 					}
 
 					// The engine adds margins to the main-axis content size when laying out a line.
@@ -766,16 +792,19 @@ namespace Microsoft.Maui.Controls
 
 			EnsureFlexItemPropertiesUpdated();
 
-			_root.Width = !double.IsPositiveInfinity((width)) ? (float)width : 0;
-			_root.Height = !double.IsPositiveInfinity((height)) ? (float)height : 0;
+			bool widthUnconstrained = double.IsPositiveInfinity(width);
+			bool heightUnconstrained = double.IsPositiveInfinity(height);
+			_root.Width = widthUnconstrained ? 0 : (float)width;
+			_root.Height = heightUnconstrained ? 0 : (float)height;
 			var wrap = _root.Wrap;
-			var vertical = Direction == FlexDirection.Column || Direction == FlexDirection.ColumnReverse;
-			if (double.IsPositiveInfinity(vertical ? height : width))
+			if (IsHorizontalMainAxis ? widthUnconstrained : heightUnconstrained)
+			{
 				_root.Wrap = Flex.Wrap.NoWrap;
+			}
 
 			try
 			{
-				_root.Layout(InMeasureMode);
+				_root.Layout(InMeasureMode, widthUnconstrained, heightUnconstrained);
 			}
 			finally
 			{

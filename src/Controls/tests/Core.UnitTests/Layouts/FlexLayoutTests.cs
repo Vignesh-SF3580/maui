@@ -138,6 +138,83 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			Assert.Equal(new Rect(100, 0, 0, 50), narrowItem.Frame);
 		}
 
+		class WrappingLabel : Label
+		{
+			public int MeasureCount { get; private set; }
+
+			protected override Size MeasureOverride(double widthConstraint, double heightConstraint)
+			{
+				MeasureCount++;
+				return widthConstraint < 100 ? new Size(40, 40) : new Size(100, 20);
+			}
+		}
+
+		[Fact]
+		public void ShrunkRowMeasuresWrappingChildrenAtTheirFinalWidth()
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			grid.Add(layout);
+
+			var label = new WrappingLabel();
+			var fixedItem = new FixedSizeLabel(50, 20);
+			FlexLayout.SetShrink(fixedItem, 0);
+			layout.Add(label);
+			layout.Add(fixedItem);
+
+			var desiredSize = layout.CrossPlatformMeasure(100, double.PositiveInfinity);
+			Assert.Equal(new Size(100, 40), desiredSize);
+
+			int measureCount = label.MeasureCount;
+			layout.CrossPlatformArrange(new Rect(Point.Zero, desiredSize));
+			Assert.Equal(new Rect(0, 0, 50, 40), label.Frame);
+			Assert.Equal(measureCount, label.MeasureCount);
+		}
+
+		[Fact]
+		public void NestedFlexLayoutUsesItsZeroWidthAllocation()
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			var nestedLayout = new FlexLayout();
+			var firstItem = new FixedSizeLabel(110, 50);
+			var nestedItem = new FixedSizeLabel(5, 50);
+			FlexLayout.SetBasis(nestedLayout, new FlexBasis(10));
+			grid.Add(layout);
+			layout.Add(firstItem);
+			layout.Add(nestedLayout);
+			nestedLayout.Add(nestedItem);
+
+			var desiredSize = layout.CrossPlatformMeasure(100, 50);
+			Assert.Equal(0, nestedLayout.GetFlexFrame(nestedItem).Width);
+
+			layout.CrossPlatformArrange(new Rect(Point.Zero, desiredSize));
+			Assert.Equal(0, layout.GetFlexFrame(nestedLayout).Width);
+			Assert.Equal(0, nestedLayout.GetFlexFrame(nestedItem).Width);
+		}
+
+		[Theory]
+		[InlineData(1f / (1 << 24))]
+		[InlineData(float.Epsilon)]
+		public void FlexLayoutPreservesSmallShrinkFactorAfterLargerFactorIsRemoved(float shrink)
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			grid.Add(layout);
+
+			var narrowItem = new FixedSizeLabel(10, 50);
+			var wideItem = new FixedSizeLabel(100, 50);
+			FlexLayout.SetShrink(wideItem, shrink);
+			layout.Add(narrowItem);
+			layout.Add(wideItem);
+
+			var desiredSize = layout.CrossPlatformMeasure(60, 50);
+			layout.CrossPlatformArrange(new Rect(Point.Zero, desiredSize));
+
+			Assert.Equal(0, narrowItem.Width);
+			Assert.Equal(60, wideItem.Width);
+		}
+
 		[Fact]
 		public void FlexLayoutRecognizesVisibilityChange()
 		{

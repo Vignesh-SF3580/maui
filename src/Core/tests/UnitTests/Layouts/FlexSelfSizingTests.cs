@@ -24,7 +24,7 @@ namespace Microsoft.Maui.UnitTests.Layouts
 			};
 			var calls = 0;
 			var child = new Item { Width = 40, Height = 50, Shrink = 0 };
-			child.SelfSizing = (Item item, ref float width, ref float height, bool inMeasureMode) =>
+			child.SelfSizing = (Item item, ref float width, ref float height, bool inMeasureMode, float? _) =>
 			{
 				Assert.Same(child, item);
 				Assert.True(inMeasureMode);
