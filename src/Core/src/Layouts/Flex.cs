@@ -579,13 +579,15 @@ namespace Microsoft.Maui.Layouts.Flex
 					throw new Exception("shrink and grow should be >= 0");
 
 				layout.flex_grows += child.Grow;
-				layout.flex_shrinks += child.Shrink;
-
-				if (layout.flex_dim > 0)
+				if (child_size > 0)
 				{
-					// If flex_dim is zero, it's because we're measuring unconstrained in that direction
-					// So we don't need to keep a running tally of available space
+					layout.flex_shrinks += child.Shrink;
+				}
 
+				if (layout.size_dim > 0)
+				{
+					// An unconstrained axis starts at zero. A constrained line must
+					// keep counting items even after it runs out of space.
 					layout.flex_dim -= child_size + child.MarginThickness(layout.vertical);
 				}
 
@@ -748,6 +750,46 @@ namespace Microsoft.Maui.Layouts.Flex
 			}
 		}
 
+		static float ResolveShrinkPerFactor(Item item, int child_begin, int child_end, ref flex_layout layout)
+		{
+			float overflow = -layout.flex_dim;
+			float totalShrink = layout.flex_shrinks;
+
+			while (totalShrink > 0)
+			{
+				float shrinkPerFactor = overflow / totalShrink;
+				bool removedItem = false;
+
+				for (int i = child_begin; i < child_end; i++)
+				{
+					var child = layout.child_at(item, i);
+					if (!child.IsVisible || child.Position == Position.Absolute || child.Shrink == 0)
+					{
+						continue;
+					}
+
+					ref float size = ref child.Frame[layout.frame_size_i];
+					if (size <= 0 || size >= shrinkPerFactor * child.Shrink)
+					{
+						continue;
+					}
+
+					// An item can only shrink to zero. Redistribute the rest to the other items.
+					overflow -= size;
+					totalShrink -= child.Shrink;
+					size = 0;
+					removedItem = true;
+				}
+
+				if (!removedItem)
+				{
+					return shrinkPerFactor;
+				}
+			}
+
+			return 0;
+		}
+
 		static void layout_items(Item item, int child_begin, int child_end, int children_count, ref flex_layout layout, bool inMeasureMode)
 		{
 			if (children_count > (child_end - child_begin))
@@ -786,6 +828,10 @@ namespace Microsoft.Maui.Layouts.Flex
 				layout.pos2 -= layout.line_dim;
 			}
 
+			float shrinkPerFactor = layout.flex_dim < 0
+				? ResolveShrinkPerFactor(item, child_begin, child_end, ref layout)
+				: 0;
+
 			for (int i = child_begin; i < child_end; i++)
 			{
 				Item child = layout.child_at(item, i);
@@ -812,11 +858,12 @@ namespace Microsoft.Maui.Layouts.Flex
 						flex_size = (freeSpace / layout.flex_grows) * child.Grow;
 					}
 				}
-				else if (layout.flex_dim < 0)
+				else if (shrinkPerFactor > 0 && child.Shrink > 0)
 				{
-					if (child.Shrink != 0)
+					float size = child.Frame[layout.frame_size_i];
+					if (size > 0)
 					{
-						flex_size = (layout.flex_dim / layout.flex_shrinks) * child.Shrink;
+						flex_size = -Math.Min(size, shrinkPerFactor * child.Shrink);
 					}
 				}
 				child.Frame[layout.frame_size_i] += flex_size;
