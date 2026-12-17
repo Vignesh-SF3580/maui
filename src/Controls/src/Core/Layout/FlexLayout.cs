@@ -802,15 +802,21 @@ namespace Microsoft.Maui.Controls
 				_root.Wrap = Flex.Wrap.NoWrap;
 			}
 
+			bool needsMeasure;
 			try
 			{
-				_root.Layout(InMeasureMode, widthUnconstrained, heightUnconstrained);
+				needsMeasure = _root.Layout(InMeasureMode, widthUnconstrained, heightUnconstrained);
 			}
 			finally
 			{
 				_root.Wrap = wrap;
 				if (useMeasureHack)
 					RestoreValues();
+			}
+
+			if (needsMeasure)
+			{
+				InvalidateMeasure();
 			}
 		}
 

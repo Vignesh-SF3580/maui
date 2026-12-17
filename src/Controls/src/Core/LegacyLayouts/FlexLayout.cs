@@ -306,23 +306,11 @@ namespace Microsoft.Maui.Controls.Compatibility
 			InitItemProperties(view, item);
 			if (!(view is FlexLayout))
 			{ //inner layouts don't get measured
-				item.SelfSizing = (Flex.Item it, ref float w, ref float h, bool inMeasureMode, float? shrunkMainSize) =>
+				item.SelfSizing = (Flex.Item it, ref float w, ref float h, bool inMeasureMode, float? _) =>
 				{
 					var sizeConstrains = item.GetConstraints();
 					sizeConstrains.Width = (inMeasureMode && sizeConstrains.Width == 0) ? double.PositiveInfinity : sizeConstrains.Width;
 					sizeConstrains.Height = (inMeasureMode && sizeConstrains.Height == 0) ? double.PositiveInfinity : sizeConstrains.Height;
-					if (shrunkMainSize is float mainSize)
-					{
-						if (Direction == FlexDirection.Row || Direction == FlexDirection.RowReverse)
-						{
-							sizeConstrains.Width = mainSize;
-						}
-						else
-						{
-							sizeConstrains.Height = mainSize;
-						}
-					}
-
 					var request = view.Measure(sizeConstrains.Width, sizeConstrains.Height, MeasureFlags.None).Request;
 					w = (float)request.Width;
 					h = (float)request.Height;
@@ -499,11 +487,10 @@ namespace Microsoft.Maui.Controls.Compatibility
 		{
 			if (_root.Parent != null)   //Layout is only computed at root level
 				return;
-			bool widthUnconstrained = double.IsPositiveInfinity(width);
-			bool heightUnconstrained = double.IsPositiveInfinity(height);
-			_root.Width = widthUnconstrained ? 0 : (float)width;
-			_root.Height = heightUnconstrained ? 0 : (float)height;
-			_root.Layout(_measuring, widthUnconstrained, heightUnconstrained);
+			_root.Width = double.IsPositiveInfinity(width) ? 0 : (float)width;
+			_root.Height = double.IsPositiveInfinity(height) ? 0 : (float)height;
+			// Compatibility layout does not measure children at their shrunk sizes.
+			_root.Layout(_measuring, useLegacyShrink: true);
 		}
 	}
 }
