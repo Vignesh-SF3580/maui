@@ -151,12 +151,15 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 		}
 
 		[Theory]
-		[InlineData(140, 40)]
-		[InlineData(150, 20)]
-		public void NarrowerArrangeInvalidatesShrinkMeasurement(double firstWidth, double firstHeight)
+		[InlineData(140, 40, FlexAlignItems.Start, 140)]
+		[InlineData(140, 40, FlexAlignItems.Stretch, 140)]
+		[InlineData(150, 20, FlexAlignItems.Start, 150)]
+		[InlineData(140, 40, FlexAlignItems.Start, 100)]
+		public void NarrowerArrangeInvalidatesShrinkMeasurement(double firstWidth, double firstHeight,
+			FlexAlignItems alignItems, double nextWidth)
 		{
 			var grid = new Grid();
-			var layout = new FlexLayout { AlignItems = FlexAlignItems.Start };
+			var layout = new FlexLayout { AlignItems = alignItems };
 			grid.Add(layout);
 
 			var label = new WrappingLabel();
@@ -167,7 +170,7 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 
 			int invalidations = 0;
 			layout.MeasureInvalidated += (_, _) => invalidations++;
-			var measured = layout.CrossPlatformMeasure(firstWidth, 100);
+			var measured = layout.CrossPlatformMeasure(firstWidth, double.PositiveInfinity);
 			Assert.Equal(firstHeight, measured.Height);
 
 			int measureCount = label.MeasureCount;
@@ -177,10 +180,14 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			Assert.Equal(1, invalidations);
 			Assert.Equal(measureCount, label.MeasureCount);
 
-			measured = layout.CrossPlatformMeasure(100, 100);
-			layout.CrossPlatformArrange(new Rect(Point.Zero, measured));
-			Assert.Equal(new Rect(0, 0, 50, 60), label.Frame);
-			Assert.Equal(1, invalidations);
+			for (int i = 0; i < 2; i++)
+			{
+				measured = layout.CrossPlatformMeasure(nextWidth, double.PositiveInfinity);
+				Assert.Equal(new Size(nextWidth, 60), measured);
+				layout.CrossPlatformArrange(new Rect(0, 0, 100, measured.Height));
+				Assert.Equal(new Rect(0, 0, 50, 60), label.Frame);
+				Assert.Equal(1, invalidations);
+			}
 		}
 
 		[Fact]

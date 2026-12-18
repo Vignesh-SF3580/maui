@@ -445,6 +445,10 @@ namespace Microsoft.Maui.Layouts.Flex
 		float _measuredMainSize = float.NaN;
 		float _remeasuredMainSize = float.NaN;
 		float _requestedMainSize = float.NaN;
+		float _measureMainConstraint;
+		float _measureCrossConstraint;
+		Direction _measureDirection;
+		bool _measuredCrossFromContent;
 
 		public delegate void SelfSizingDelegate(Item item, ref float width, ref float height, bool inMeasureMode, float? shrunkMainSize);
 
@@ -605,8 +609,22 @@ namespace Microsoft.Maui.Layouts.Flex
 
 				if (inMeasureMode && !useLegacyShrink && child.SelfSizing != null)
 				{
+					if (child._measureMainConstraint != layout.size_dim ||
+						child._measureCrossConstraint != layout.align_dim ||
+						child._measureDirection != item.Direction)
+					{
+						child._requestedMainSize = float.NaN;
+					}
+
+					child._measureMainConstraint = layout.size_dim;
+					child._measureCrossConstraint = layout.align_dim;
+					child._measureDirection = item.Direction;
 					child._measuredMainSize = child_size;
 					child._remeasuredMainSize = float.NaN;
+					float explicitCrossSize = layout.vertical ? child.Width : child.Height;
+					child._measuredCrossFromContent = float.IsNaN(explicitCrossSize) &&
+						(layout.align_dim == 0 || child_align(child, item) != AlignItems.Stretch);
+					layout.hasRequestedMeasure |= child._measuredCrossFromContent && !float.IsNaN(child._requestedMainSize);
 				}
 
 				relative_children_count++;
@@ -816,14 +834,8 @@ namespace Microsoft.Maui.Layouts.Flex
 			return 0;
 		}
 
-		static void ShrinkItems(Item item, int child_begin, int child_end, ref flex_layout layout, bool inMeasureMode)
+		static void ResolveLineSizes(Item item, int child_begin, int child_end, ref flex_layout layout, double shrinkPerFactor, bool inMeasureMode)
 		{
-			double shrinkPerFactor = ResolveShrinkPerFactor(item, child_begin, child_end, ref layout);
-			if (shrinkPerFactor <= 0)
-			{
-				return;
-			}
-
 			if (layout.wrap)
 			{
 				layout.line_dim = 0;
@@ -838,23 +850,23 @@ namespace Microsoft.Maui.Layouts.Flex
 				}
 
 				ref float size = ref child.Frame[layout.frame_size_i];
-				ref float crossSize = ref child.Frame[layout.frame_size2_i];
-				if (size > 0 && child.Shrink > 0)
+				if (shrinkPerFactor > 0 && size > 0 && child.Shrink > 0)
 				{
-					float originalSize = size;
 					size = (float)Math.Max(0, size - shrinkPerFactor * child.Shrink);
+				}
 
-					float explicitCrossSize = layout.vertical ? child.Width : child.Height;
-					if (inMeasureMode && size > 0 && size < originalSize && float.IsNaN(explicitCrossSize) &&
-						(layout.align_dim == 0 || child_align(child, item) != AlignItems.Stretch) &&
-						child.SelfSizing is { } measure)
-					{
-						float w = layout.vertical ? float.NaN : size;
-						float h = layout.vertical ? size : float.NaN;
-						measure(child, ref w, ref h, true, size);
-						crossSize = layout.vertical ? w : h;
-						child._remeasuredMainSize = size;
-					}
+				ref float crossSize = ref child.Frame[layout.frame_size2_i];
+				// Use arrange's allocation for content measurement only; keep the measured line's main size.
+				float measureSize = float.IsNaN(child._requestedMainSize) ? size : child._requestedMainSize;
+				if (inMeasureMode && child._measuredCrossFromContent && measureSize > 0 &&
+					(!float.IsNaN(child._requestedMainSize) || size < child._measuredMainSize) &&
+					child.SelfSizing is { } measure)
+				{
+					float w = layout.vertical ? float.NaN : measureSize;
+					float h = layout.vertical ? measureSize : float.NaN;
+					measure(child, ref w, ref h, true, measureSize);
+					crossSize = layout.vertical ? w : h;
+					child._remeasuredMainSize = measureSize;
 				}
 
 				if (layout.wrap && !float.IsNaN(crossSize))
@@ -870,9 +882,11 @@ namespace Microsoft.Maui.Layouts.Flex
 				throw new ArgumentException($"The {children_count} must not be smaller than the requested range between {child_begin} and {child_end}", nameof(children_count));
 			if (children_count <= 0)
 				return;
-			if (!layout.useLegacyShrink && layout.flex_dim < 0 && layout.flex_shrinks > 0)
+			bool shrink = !layout.useLegacyShrink && layout.flex_dim < 0 && layout.flex_shrinks > 0;
+			double shrinkPerFactor = shrink ? ResolveShrinkPerFactor(item, child_begin, child_end, ref layout) : 0;
+			if (shrinkPerFactor > 0 || (inMeasureMode && layout.hasRequestedMeasure))
 			{
-				ShrinkItems(item, child_begin, child_end, ref layout, inMeasureMode);
+				ResolveLineSizes(item, child_begin, child_end, ref layout, shrinkPerFactor, inMeasureMode);
 			}
 
 			if (layout.flex_dim > 0 && layout.extra_flex_dim > 0)
@@ -1043,17 +1057,16 @@ namespace Microsoft.Maui.Layouts.Flex
 		{
 			float size = child.Frame[layout.frame_size_i];
 			float explicitCrossSize = layout.vertical ? child.Width : child.Height;
-			bool needsMeasure = size > 0 && float.IsNaN(explicitCrossSize) &&
-				(layout.align_dim == 0 || child_align(child, item) != AlignItems.Stretch) &&
+			bool needsMeasure = size > 0 && float.IsNaN(explicitCrossSize) && child._measuredCrossFromContent &&
 				(float.IsNaN(child._remeasuredMainSize)
 					? layout.flex_dim < 0 && child.Shrink > 0 && size < child._measuredMainSize
 					: size != child._remeasuredMainSize);
 
-			if (!needsMeasure)
+			if (!needsMeasure && (size != child._requestedMainSize || !child._measuredCrossFromContent))
 			{
 				child._requestedMainSize = float.NaN;
 			}
-			else if (size != child._requestedMainSize)
+			else if (needsMeasure && size != child._requestedMainSize)
 			{
 				// The parent may repeat arrange with the same bounds before measuring again.
 				child._requestedMainSize = size;
@@ -1079,6 +1092,7 @@ namespace Microsoft.Maui.Layouts.Flex
 			public bool vertical;
 			public bool mainAxisUnconstrained;
 			public bool useLegacyShrink;
+			public bool hasRequestedMeasure;
 			public float size_dim;              // main axis parent size
 			public float align_dim;             // cross axis parent size
 			public uint frame_pos_i;            // main axis position
@@ -1117,6 +1131,7 @@ namespace Microsoft.Maui.Layouts.Flex
 				extra_flex_dim = 0;
 				flex_grows = 0;
 				flex_shrinks = 0;
+				hasRequestedMeasure = false;
 			}
 
 			//layout_init
