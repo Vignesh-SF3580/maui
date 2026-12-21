@@ -627,11 +627,13 @@ namespace Microsoft.Maui.Controls
 						{
 							if (mainAxisIsHorizontal)
 							{
-								sizeConstraints.Width = mainSize;
+								sizeConstraints.Width = useMainAxisContentSize || (useExplicitContentSize && hasExplicitWidth)
+									? mainSize + child.Margin.HorizontalThickness : mainSize;
 							}
 							else
 							{
-								sizeConstraints.Height = mainSize;
+								sizeConstraints.Height = useMainAxisContentSize || (useExplicitContentSize && hasExplicitHeight)
+									? mainSize + child.Margin.VerticalThickness : mainSize;
 							}
 
 							// IView.Measure removes the margins before measuring the native view.
@@ -838,7 +840,7 @@ namespace Microsoft.Maui.Controls
 
 		void PopulateLayout()
 		{
-			InitLayoutProperties(_root = new Flex.Item());
+			InitLayoutProperties(_root = new Flex.Item { PreserveExplicitMainSize = true });
 			for (var i = 0; i < Children.Count; i++)
 			{
 				AddFlexItem(i, Children[i]);

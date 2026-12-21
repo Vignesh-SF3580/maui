@@ -243,9 +243,11 @@ namespace Microsoft.Maui.Layouts.Flex
 		bool ShouldOrderChildren { get; set; }
 
 		internal bool UseExplicitContentSize { get; set; }
+		internal bool PreserveExplicitMainSize { get; set; }
 
 		internal bool HasNonFillMainAxisAlignment { get; set; }
 		internal bool IsMainAxisShrunk { get; private set; }
+		float _minShrinkMainSize;
 
 		internal bool UsesContentSizeOnWrappingMainAxis =>
 			Parent is { UseExplicitContentSize: true, Wrap: not Wrap.NoWrap } &&
@@ -567,9 +569,16 @@ namespace Microsoft.Maui.Layouts.Flex
 
 				float child_margin = child.MarginThickness(layout.vertical);
 				float child_content_size = child.Frame[layout.frame_size_i];
+				bool hasExplicitMainSize = !float.IsNaN(layout.vertical ? child.Height : child.Width);
+				bool preserveExplicitMainSize = item.PreserveExplicitMainSize && hasExplicitMainSize;
+				// Explicit views keep their content size during arrange; shrink can only remove basis slack.
+				child._minShrinkMainSize = preserveExplicitMainSize ? Math.Max(0, child_content_size) : 0;
 				// Read the basis after the callback, since measuring the child can change it.
 				if (!child.Basis.IsAuto)
-					child.Frame[layout.frame_size_i] = basis_size(child.Basis, basis_dim) - child_margin;
+				{
+					float basis = basis_size(child.Basis, basis_dim) - child_margin;
+					child.Frame[layout.frame_size_i] = preserveExplicitMainSize ? Math.Max(basis, child._minShrinkMainSize) : basis;
+				}
 
 				// Account for rounding when comparing fractional slots. Preserve the existing
 				// tolerance for legacy layouts on Android and Windows.
@@ -581,10 +590,10 @@ namespace Microsoft.Maui.Layouts.Flex
 #endif
 				float child_size = child.Frame[layout.frame_size_i];
 				float child_outer_size = child_size + child_margin;
+				bool canShrink = child_size > child._minShrinkMainSize;
 				if (layout.wrap)
 				{
-					bool has_explicit_size = item.UseExplicitContentSize &&
-						!float.IsNaN(layout.vertical ? child.Height : child.Width);
+					bool has_explicit_size = item.UseExplicitContentSize && hasExplicitMainSize;
 					bool keeps_desired_size = has_explicit_size || child.HasNonFillMainAxisAlignment;
 					bool uses_measured_content = !has_explicit_size && child.UsesContentSizeOnWrappingMainAxis;
 					// Auto-sized content with margins is now measured without the legacy
@@ -645,7 +654,7 @@ namespace Microsoft.Maui.Layouts.Flex
 				{
 					layout.flex_shrinks = (float)layout.flex_shrinks + child.Shrink;
 				}
-				else if (child_size > 0)
+				else if (canShrink)
 				{
 					layout.flex_shrinks += child.Shrink;
 				}
@@ -868,20 +877,20 @@ namespace Microsoft.Maui.Layouts.Flex
 					}
 
 					ref float size = ref child.Frame[layout.frame_size_i];
-					if (size <= 0)
+					float shrinkCapacity = size - child._minShrinkMainSize;
+					if (shrinkCapacity <= 0)
 					{
 						continue;
 					}
 
-					if (size >= shrinkPerFactor * child.Shrink)
+					if (shrinkCapacity >= shrinkPerFactor * child.Shrink)
 					{
 						remainingShrink += child.Shrink;
 						continue;
 					}
 
-					// An item can only shrink to zero. Redistribute the rest to the other items.
-					overflow -= size;
-					size = 0;
+					overflow -= shrinkCapacity;
+					size = child._minShrinkMainSize;
 					child.IsMainAxisShrunk = true;
 					removedItem = true;
 				}
@@ -913,9 +922,9 @@ namespace Microsoft.Maui.Layouts.Flex
 				}
 
 				ref float size = ref child.Frame[layout.frame_size_i];
-				if (shrinkPerFactor > 0 && size > 0 && child.Shrink > 0)
+				if (shrinkPerFactor > 0 && size > child._minShrinkMainSize && child.Shrink > 0)
 				{
-					float shrunkSize = (float)Math.Max(0, size - shrinkPerFactor * child.Shrink);
+					float shrunkSize = (float)Math.Max(child._minShrinkMainSize, size - shrinkPerFactor * child.Shrink);
 					child.IsMainAxisShrunk = shrunkSize < size;
 					size = shrunkSize;
 				}

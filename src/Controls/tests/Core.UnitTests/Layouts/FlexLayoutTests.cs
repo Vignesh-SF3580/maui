@@ -170,6 +170,64 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			}
 		}
 
+		[Theory]
+		[InlineData(200, false)]
+		[InlineData(350, true)]
+		public void ExplicitWidthIsReservedWhenRowOverflows(double availableWidth, bool hasAutoSizedChild)
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			grid.Add(layout);
+
+			var children = new FixedSizeLabel[4];
+			for (int i = 0; i < children.Length; i++)
+			{
+				var child = new FixedSizeLabel(100, 50);
+				if (!hasAutoSizedChild || i != 1)
+				{
+					child.WidthRequest = 100;
+				}
+
+				children[i] = child;
+				layout.Add(child);
+			}
+
+			layout.CrossPlatformMeasure(availableWidth, 50);
+			layout.CrossPlatformArrange(new Rect(0, 0, availableWidth, 50));
+
+			Assert.Equal(new Rect(0, 0, 100, 50), children[0].Frame);
+			Assert.Equal(new Rect(100, 0, hasAutoSizedChild ? 50 : 100, 50), children[1].Frame);
+			Assert.Equal(new Rect(hasAutoSizedChild ? 150 : 200, 0, 100, 50), children[2].Frame);
+			Assert.Equal(new Rect(hasAutoSizedChild ? 250 : 300, 0, 100, 50), children[3].Frame);
+		}
+
+		[Fact]
+		public void ShrunkWrappingBasisItemWithMarginMeasuresAtItsArrangedWidth()
+		{
+			var layout = AttachWithExplicitContentSizing(new Grid(), new FlexLayout
+			{
+				Wrap = FlexWrap.Wrap,
+				AlignItems = FlexAlignItems.Start
+			});
+			var handler = Substitute.For<IViewHandler>();
+			handler.GetDesiredSize(Arg.Any<double>(), Arg.Any<double>())
+				.Returns(args =>
+				{
+					var width = args.ArgAt<double>(0);
+					return new Size(width, width < 40 ? 40 : 20);
+				});
+			var child = new Label { Margin = new Thickness(10, 0), Handler = handler };
+			FlexLayout.SetBasis(child, new FlexBasis(80));
+			layout.Add(child);
+
+			var measured = layout.CrossPlatformMeasure(60, double.PositiveInfinity);
+			layout.CrossPlatformArrange(new Rect(Point.Zero, measured));
+
+			handler.Received(2).GetDesiredSize(Arg.Is(40d), Arg.Any<double>());
+			Assert.Equal(new Size(60, 20), measured);
+			Assert.Equal(new Rect(10, 0, 40, 20), child.Frame);
+		}
+
 		[Fact]
 		public void FlexLayoutRedistributesShrinkWhenAnItemReachesZeroWidth()
 		{
@@ -1079,8 +1137,8 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			_ = layout.CrossPlatformMeasure(92, double.PositiveInfinity);
 			layout.CrossPlatformArrange(new Rect(0, 0, 92, 80));
 
-			Assert.Equal(new Rect(optIn ? 5 : 3, 0, 40, 40), first.Frame);
-			Assert.Equal(optIn ? new Rect(5, 40, 40, 40) : new Rect(49, 0, 40, 40), second.Frame);
+			Assert.Equal(new Rect(5, 0, 40, 40), first.Frame);
+			Assert.Equal(optIn ? new Rect(5, 40, 40, 40) : new Rect(55, 0, 40, 40), second.Frame);
 		}
 
 		[Theory]
