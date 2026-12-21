@@ -245,6 +245,7 @@ namespace Microsoft.Maui.Layouts.Flex
 		internal bool UseExplicitContentSize { get; set; }
 
 		internal bool HasNonFillMainAxisAlignment { get; set; }
+		internal bool IsMainAxisShrunk { get; private set; }
 
 		internal bool UsesContentSizeOnWrappingMainAxis =>
 			Parent is { UseExplicitContentSize: true, Wrap: not Wrap.NoWrap } &&
@@ -489,6 +490,7 @@ namespace Microsoft.Maui.Layouts.Flex
 			for (int i = 0; i < item.Count; i++)
 			{
 				var child = layout.child_at(item, i);
+				child.IsMainAxisShrunk = false;
 				if (!child.IsVisible)
 					continue;
 
@@ -880,6 +882,7 @@ namespace Microsoft.Maui.Layouts.Flex
 					// An item can only shrink to zero. Redistribute the rest to the other items.
 					overflow -= size;
 					size = 0;
+					child.IsMainAxisShrunk = true;
 					removedItem = true;
 				}
 
@@ -912,7 +915,9 @@ namespace Microsoft.Maui.Layouts.Flex
 				ref float size = ref child.Frame[layout.frame_size_i];
 				if (shrinkPerFactor > 0 && size > 0 && child.Shrink > 0)
 				{
-					size = (float)Math.Max(0, size - shrinkPerFactor * child.Shrink);
+					float shrunkSize = (float)Math.Max(0, size - shrinkPerFactor * child.Shrink);
+					child.IsMainAxisShrunk = shrunkSize < size;
+					size = shrunkSize;
 				}
 
 				ref float crossSize = ref child.Frame[layout.frame_size2_i];

@@ -34,6 +34,8 @@ namespace Microsoft.Maui.Layouts
 		public static Rect ComputeFrame(this IView view, Rect bounds)
 		{
 			Thickness margin = view.Margin;
+			var horizontalAlignment = view.HorizontalLayoutAlignment;
+			var verticalAlignment = view.VerticalLayoutAlignment;
 
 			// We need to determine the width the element wants to consume; normally that's the element's DesiredSize.Width
 			var consumedWidth = view.DesiredSize.Width;
@@ -41,13 +43,10 @@ namespace Microsoft.Maui.Layouts
 			// But if the element is set to fill horizontally and it doesn't have an explicitly set width,
 			// then we want the minimum between its MaximumWidth and the bounds' width
 			// MaximumWidth is always positive infinity if not defined by the user
-			if (view.HorizontalLayoutAlignment == LayoutAlignment.Fill && !IsExplicitSet(view.Width))
+			if (horizontalAlignment == LayoutAlignment.Fill && !IsExplicitSet(view.Width))
 			{
 				consumedWidth = Math.Min(bounds.Width, view.MaximumWidth);
 			}
-
-			// And the actual frame width needs to subtract the margins
-			var frameWidth = Math.Max(0, consumedWidth - margin.HorizontalThickness);
 
 			// We need to determine the height the element wants to consume; normally that's the element's DesiredSize.Height
 			var consumedHeight = view.DesiredSize.Height;
@@ -55,25 +54,41 @@ namespace Microsoft.Maui.Layouts
 			// But, if the element is set to fill vertically and it doesn't have an explicitly set height,
 			// then we want the minimum between its MaximumHeight  and the bounds' height
 			// MaximumHeight is always positive infinity if not defined by the user
-			if (view.VerticalLayoutAlignment == LayoutAlignment.Fill && !IsExplicitSet(view.Height))
+			if (verticalAlignment == LayoutAlignment.Fill && !IsExplicitSet(view.Height))
 			{
 				consumedHeight = Math.Min(bounds.Height, view.MaximumHeight);
 			}
 
-			// And the actual frame height needs to subtract the margins
+			bool capWidth = horizontalAlignment != LayoutAlignment.Fill && consumedWidth > bounds.Width && !IsExplicitSet(view.Width);
+			bool capHeight = verticalAlignment != LayoutAlignment.Fill && consumedHeight > bounds.Height && !IsExplicitSet(view.Height);
+			if ((capWidth || capHeight) && view.Parent is IFlexLayout flexLayout &&
+				flexLayout is IFlexLayoutItemBounds itemBounds && itemBounds.IsFlexItemShrunk(view))
+			{
+				// The flex slot is smaller than the desired size, even if the child didn't remeasure.
+				if (flexLayout.Direction is FlexDirection.Row or FlexDirection.RowReverse)
+				{
+					if (capWidth)
+					{
+						consumedWidth = bounds.Width;
+					}
+				}
+				else if (capHeight)
+				{
+					consumedHeight = bounds.Height;
+				}
+			}
+
+			var frameWidth = Math.Max(0, consumedWidth - margin.HorizontalThickness);
 			var frameHeight = Math.Max(0, consumedHeight - margin.VerticalThickness);
 
-			var frameX = AlignHorizontal(view, bounds, margin);
-			var frameY = AlignVertical(view, bounds, margin);
+			var frameX = AlignHorizontal(view, bounds, margin, consumedWidth, horizontalAlignment);
+			var frameY = AlignVertical(view, bounds, margin, consumedHeight, verticalAlignment);
 
 			return new Rect(frameX, frameY, frameWidth, frameHeight);
 		}
 
-		static double AlignHorizontal(IView view, Rect bounds, Thickness margin)
+		static double AlignHorizontal(IView view, Rect bounds, Thickness margin, double desiredWidth, LayoutAlignment alignment)
 		{
-			var alignment = view.HorizontalLayoutAlignment;
-			var desiredWidth = view.DesiredSize.Width;
-
 			if (alignment == LayoutAlignment.Fill && (IsExplicitSet(view.Width) || !double.IsInfinity(view.MaximumWidth)))
 			{
 				// If the view has an explicit width (or non-infinite MaxWidth) set and the layout alignment is Fill,
@@ -116,11 +131,8 @@ namespace Microsoft.Maui.Layouts
 			return frameX;
 		}
 
-		static double AlignVertical(IView view, Rect bounds, Thickness margin)
+		static double AlignVertical(IView view, Rect bounds, Thickness margin, double desiredHeight, LayoutAlignment alignment)
 		{
-			var alignment = view.VerticalLayoutAlignment;
-			var desiredHeight = view.DesiredSize.Height;
-
 			if (alignment == LayoutAlignment.Fill && (IsExplicitSet(view.Height) || !double.IsInfinity(view.MaximumHeight)))
 			{
 				// If the view has an explicit height (or non-infinite MaxHeight) set and the layout alignment is Fill,

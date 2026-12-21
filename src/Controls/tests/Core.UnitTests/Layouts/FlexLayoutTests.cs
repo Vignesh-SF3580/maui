@@ -116,6 +116,61 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 		}
 
 		[Fact]
+		public void ShrunkItemWithMarginsIsMeasuredWithZeroContentWidth()
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout { AlignItems = FlexAlignItems.Start };
+			grid.Add(layout);
+
+			var handler = Substitute.For<IViewHandler>();
+			handler.GetDesiredSize(Arg.Any<double>(), Arg.Any<double>())
+				.Returns(new Size(30, 20));
+			var child = new View { Margin = new Thickness(10, 0), Handler = handler };
+			FlexLayout.SetBasis(child, new FlexBasis(70));
+			layout.Add(child);
+
+			var sibling = new FixedSizeLabel(40, 20);
+			FlexLayout.SetShrink(sibling, 0);
+			layout.Add(sibling);
+
+			layout.CrossPlatformMeasure(65, double.PositiveInfinity);
+
+			// The 65-wide row leaves 5 for the item after its sibling and its 20 of margins.
+			Assert.Equal(5, layout.GetFlexFrame(child).Width);
+			handler.Received(1).GetDesiredSize(Arg.Is(0d), Arg.Any<double>());
+			handler.DidNotReceive().GetDesiredSize(Arg.Is<double>(width => width < 0), Arg.Any<double>());
+		}
+
+		[Theory]
+		[InlineData(LayoutAlignment.Start)]
+		[InlineData(LayoutAlignment.Center)]
+		[InlineData(LayoutAlignment.End)]
+		public void ShrunkNonFillingChildrenStayInTheirRowSlots(LayoutAlignment alignment)
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			grid.Add(layout);
+
+			var children = new FixedSizeLabel[4];
+			for (int i = 0; i < children.Length; i++)
+			{
+				children[i] = new FixedSizeLabel(100, 50)
+				{
+					HorizontalOptions = new LayoutOptions(alignment, false)
+				};
+				layout.Add(children[i]);
+			}
+
+			layout.CrossPlatformMeasure(200, 50);
+			layout.CrossPlatformArrange(new Rect(0, 0, 200, 50));
+
+			for (int i = 0; i < children.Length; i++)
+			{
+				Assert.Equal(new Rect(i * 50, 0, 50, 50), children[i].Frame);
+			}
+		}
+
+		[Fact]
 		public void FlexLayoutRedistributesShrinkWhenAnItemReachesZeroWidth()
 		{
 			var grid = new Grid();

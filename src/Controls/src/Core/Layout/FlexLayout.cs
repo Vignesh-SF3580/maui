@@ -633,6 +633,10 @@ namespace Microsoft.Maui.Controls
 							{
 								sizeConstraints.Height = mainSize;
 							}
+
+							// IView.Measure removes the margins before measuring the native view.
+							sizeConstraints.Width = Math.Max(child.Margin.HorizontalThickness, sizeConstraints.Width);
+							sizeConstraints.Height = Math.Max(child.Margin.VerticalThickness, sizeConstraints.Height);
 						}
 
 						request = child.Measure(sizeConstraints.Width, sizeConstraints.Height);
@@ -715,6 +719,9 @@ namespace Microsoft.Maui.Controls
 
 		public Graphics.Rect GetFlexFrame(IView view) =>
 			GetFlexItem(view)?.GetFrame() ?? Graphics.Rect.Zero;
+
+		bool IFlexLayoutItemBounds.IsFlexItemShrunk(IView view) =>
+			GetFlexItem(view)?.IsMainAxisShrunk == true;
 
 		Graphics.Rect IFlexLayoutItemBounds.GetFlexItemBounds(IView view)
 		{
