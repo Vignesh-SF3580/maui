@@ -489,6 +489,9 @@ namespace Microsoft.Maui.Layouts.Flex
 			bool line_has_fixed_size = false;
 			bool line_has_constrained_shrink = false;
 			float line_shrink_limit = float.PositiveInfinity;
+			bool line_has_preserved_explicit_size = false;
+			float line_min_outer_size = 0;
+			bool track_preserved_wrap_size = layout.wrap && item.PreserveExplicitMainSize && !item.UseExplicitContentSize;
 			for (int i = 0; i < item.Count; i++)
 			{
 				var child = layout.child_at(item, i);
@@ -584,9 +587,9 @@ namespace Microsoft.Maui.Layouts.Flex
 				// tolerance for legacy layouts on Android and Windows.
 				const float FlexWrapTolerance = 0.1f;
 #if ANDROID || WINDOWS
-				float flex_tolerance = layout.flex_dim + FlexWrapTolerance;
+				const float wrap_tolerance = FlexWrapTolerance;
 #else
-				float flex_tolerance = layout.flex_dim + (item.UseExplicitContentSize ? FlexWrapTolerance : 0);
+				float wrap_tolerance = item.UseExplicitContentSize ? FlexWrapTolerance : 0;
 #endif
 				float child_size = child.Frame[layout.frame_size_i];
 				float child_outer_size = child_size + child_margin;
@@ -604,7 +607,7 @@ namespace Microsoft.Maui.Layouts.Flex
 						(layout.size_dim > 0 && (keeps_desired_size || line_has_constrained_shrink ||
 						(constrains_shrink && child.Shrink > 0) ||
 						(line_has_fixed_size && layout.flex_shrinks == 0 && child.Shrink == 0))));
-					bool wraps = flex_tolerance < (use_outer_size ? child_outer_size : child_size);
+					bool wraps = layout.flex_dim + wrap_tolerance < (use_outer_size ? child_outer_size : child_size);
 					float child_shrink_limit = float.PositiveInfinity;
 					if (item.UseExplicitContentSize && child.Shrink > 0)
 					{
@@ -619,6 +622,18 @@ namespace Microsoft.Maui.Layouts.Flex
 						double shrink_per_unit = (child_outer_size - layout.flex_dim) / total_shrink;
 						wraps = shrink_per_unit > Math.Min(line_shrink_limit, child_shrink_limit);
 					}
+
+					float min_outer_size = 0;
+					if (track_preserved_wrap_size)
+					{
+						// The default test omits the candidate's margins. Keep it on this line only
+						// if the deficit can be absorbed without shrinking below the floors.
+						min_outer_size = child_margin + (child.Shrink > 0
+							? Math.Min(child_size, child._minShrinkMainSize) : child_size);
+						wraps |= relative_children_count > 0 && (line_has_preserved_explicit_size || preserveExplicitMainSize) &&
+							line_min_outer_size + min_outer_size > layout.size_dim + wrap_tolerance;
+					}
+
 					if (wraps)
 					{
 						// Not enough space for this child on this line, layout the
@@ -631,8 +646,15 @@ namespace Microsoft.Maui.Layouts.Flex
 						line_has_fixed_size = false;
 						line_has_constrained_shrink = false;
 						line_shrink_limit = float.PositiveInfinity;
+						line_has_preserved_explicit_size = false;
+						line_min_outer_size = 0;
 					}
 
+					if (track_preserved_wrap_size)
+					{
+						line_has_preserved_explicit_size |= preserveExplicitMainSize;
+						line_min_outer_size += min_outer_size;
+					}
 					line_has_fixed_size |= keeps_desired_size;
 					line_has_constrained_shrink |= constrains_shrink && child.Shrink > 0;
 					line_shrink_limit = Math.Min(line_shrink_limit, child_shrink_limit);

@@ -202,6 +202,29 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 		}
 
 		[Fact]
+		public void ExplicitWidthReservesOnlyTheMeasuredWidthWhenCappedByMaximum()
+		{
+			var grid = new Grid();
+			var layout = new FlexLayout();
+			grid.Add(layout);
+
+			var first = CreateHandlerBackedView(new Size(50, 20));
+			var second = CreateHandlerBackedView(new Size(50, 20));
+			foreach (var child in new[] { first, second })
+			{
+				child.WidthRequest = 100;
+				child.MaximumWidthRequest = 50;
+				layout.Add(child);
+			}
+
+			layout.CrossPlatformMeasure(150, 20);
+			layout.CrossPlatformArrange(new Rect(0, 0, 150, 20));
+
+			Assert.Equal(new Rect(0, 0, 50, 20), first.Frame);
+			Assert.Equal(new Rect(50, 0, 50, 20), second.Frame);
+		}
+
+		[Fact]
 		public void ShrunkWrappingBasisItemWithMarginMeasuresAtItsArrangedWidth()
 		{
 			var layout = AttachWithExplicitContentSizing(new Grid(), new FlexLayout
@@ -1113,9 +1136,11 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 		}
 
 		[Theory]
-		[InlineData(false)]
-		[InlineData(true)]
-		public void ExplicitItemsWithSymmetricMarginsKeepLegacyLineBreakUnlessOptedIn(bool optIn)
+		[InlineData(false, 92, true)]
+		[InlineData(false, 100, false)]
+		[InlineData(true, 92, true)]
+		[InlineData(true, 100, false)]
+		public void ExplicitItemsWrapWhenTheirSymmetricMarginsDoNotFit(bool optIn, double availableWidth, bool wraps)
 		{
 			var root = new Grid();
 			var layout = new FlexLayout { Wrap = FlexWrap.Wrap };
@@ -1134,11 +1159,12 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 				layout.Add(view);
 			}
 
-			_ = layout.CrossPlatformMeasure(92, double.PositiveInfinity);
-			layout.CrossPlatformArrange(new Rect(0, 0, 92, 80));
+			var measured = layout.CrossPlatformMeasure(availableWidth, double.PositiveInfinity);
+			Assert.Equal(wraps ? 80 : 40, measured.Height);
+			layout.CrossPlatformArrange(new Rect(0, 0, availableWidth, measured.Height));
 
 			Assert.Equal(new Rect(5, 0, 40, 40), first.Frame);
-			Assert.Equal(optIn ? new Rect(5, 40, 40, 40) : new Rect(55, 0, 40, 40), second.Frame);
+			Assert.Equal(wraps ? new Rect(5, 40, 40, 40) : new Rect(55, 0, 40, 40), second.Frame);
 		}
 
 		[Theory]

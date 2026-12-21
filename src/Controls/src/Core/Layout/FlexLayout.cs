@@ -627,12 +627,12 @@ namespace Microsoft.Maui.Controls
 						{
 							if (mainAxisIsHorizontal)
 							{
-								sizeConstraints.Width = useMainAxisContentSize || (useExplicitContentSize && hasExplicitWidth)
+								sizeConstraints.Width = useMainAxisContentSize || hasExplicitWidth
 									? mainSize + child.Margin.HorizontalThickness : mainSize;
 							}
 							else
 							{
-								sizeConstraints.Height = useMainAxisContentSize || (useExplicitContentSize && hasExplicitHeight)
+								sizeConstraints.Height = useMainAxisContentSize || hasExplicitHeight
 									? mainSize + child.Margin.VerticalThickness : mainSize;
 							}
 
@@ -669,25 +669,27 @@ namespace Microsoft.Maui.Controls
 							request.Height = Math.Max(0, request.Height - (it.MarginTop + it.MarginBottom));
 					}
 
-					if (useExplicitContentSize)
+					// The main-axis slot must match the size ComputeFrame keeps for an explicit child.
+					bool useMeasuredWidth = useExplicitContentSize || mainAxisIsHorizontal;
+					bool useMeasuredHeight = useExplicitContentSize || !mainAxisIsHorizontal;
+					if (inMeasureMode)
 					{
-						if (inMeasureMode)
+						if (useMeasuredWidth)
 						{
-							// A handler can measure differently from the explicit request. Keep
-							// that content size, not the margin-inclusive desired size.
 							measuredWidth = (it.Width, float.IsNaN(it.Width) ? 0 : (float)Math.Max(0, request.Width - (it.MarginLeft + it.MarginRight)));
-							measuredHeight = (it.Height, float.IsNaN(it.Height) ? 0 : (float)Math.Max(0, request.Height - (it.MarginTop + it.MarginBottom)));
 						}
 
-						// If a request changed since measure, keep the current engine size (#31109).
-						w = float.IsNaN(it.Width) ? (float)request.Width : it.Width == measuredWidth.Request ? measuredWidth.Content : float.NaN;
-						h = float.IsNaN(it.Height) ? (float)request.Height : it.Height == measuredHeight.Request ? measuredHeight.Content : float.NaN;
+						if (useMeasuredHeight)
+						{
+							measuredHeight = (it.Height, float.IsNaN(it.Height) ? 0 : (float)Math.Max(0, request.Height - (it.MarginTop + it.MarginBottom)));
+						}
 					}
-					else
-					{
-						w = !inMeasureMode && !float.IsNaN(it.Width) ? float.NaN : (float)request.Width;
-						h = !inMeasureMode && !float.IsNaN(it.Height) ? float.NaN : (float)request.Height;
-					}
+
+					// If a request changed since measure, keep the current engine size (#31109).
+					w = float.IsNaN(it.Width) || (!useMeasuredWidth && inMeasureMode) ? (float)request.Width
+						: useMeasuredWidth && it.Width == measuredWidth.Request ? measuredWidth.Content : float.NaN;
+					h = float.IsNaN(it.Height) || (!useMeasuredHeight && inMeasureMode) ? (float)request.Height
+						: useMeasuredHeight && it.Height == measuredHeight.Request ? measuredHeight.Content : float.NaN;
 				};
 			}
 
@@ -727,15 +729,10 @@ namespace Microsoft.Maui.Controls
 
 		Graphics.Rect IFlexLayoutItemBounds.GetFlexItemBounds(IView view)
 		{
-			if (_root?.UseExplicitContentSize != true)
-			{
-				return ((IFlexLayout)this).GetFlexFrame(view);
-			}
-
 			var item = GetFlexItem(view);
 			if (item is null)
 			{
-				return Graphics.Rect.Zero;
+				return ((IFlexLayout)this).GetFlexFrame(view);
 			}
 
 			// Through the interface, so a subclass that re-implements GetFlexFrame is still honored
@@ -751,13 +748,16 @@ namespace Microsoft.Maui.Controls
 			// IView.Arrange expects bounds that include the margins.
 			bool useMainAxisContentSize = item.UsesContentSizeOnWrappingMainAxis;
 			bool mainAxisIsHorizontal = IsHorizontalMainAxis;
-			if (!float.IsNaN(item.Width) || (useMainAxisContentSize && mainAxisIsHorizontal))
+			bool useExplicitContentSize = _root?.UseExplicitContentSize == true;
+			if ((!float.IsNaN(item.Width) && (useExplicitContentSize || mainAxisIsHorizontal)) ||
+				(useMainAxisContentSize && mainAxisIsHorizontal))
 			{
 				bounds.X -= item.MarginLeft;
 				bounds.Width += item.MarginLeft + item.MarginRight;
 			}
 
-			if (!float.IsNaN(item.Height) || (useMainAxisContentSize && !mainAxisIsHorizontal))
+			if ((!float.IsNaN(item.Height) && (useExplicitContentSize || !mainAxisIsHorizontal)) ||
+				(useMainAxisContentSize && !mainAxisIsHorizontal))
 			{
 				bounds.Y -= item.MarginTop;
 				bounds.Height += item.MarginTop + item.MarginBottom;
