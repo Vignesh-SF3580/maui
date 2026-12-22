@@ -491,6 +491,7 @@ namespace Microsoft.Maui.Layouts.Flex
 			float line_shrink_limit = float.PositiveInfinity;
 			bool line_has_preserved_explicit_size = false;
 			float line_min_outer_size = 0;
+			float line_basis_deficit = 0;
 			bool track_preserved_wrap_size = layout.wrap && item.PreserveExplicitMainSize && !item.UseExplicitContentSize;
 			for (int i = 0; i < item.Count; i++)
 			{
@@ -579,8 +580,7 @@ namespace Microsoft.Maui.Layouts.Flex
 				// Read the basis after the callback, since measuring the child can change it.
 				if (!child.Basis.IsAuto)
 				{
-					float basis = basis_size(child.Basis, basis_dim) - child_margin;
-					child.Frame[layout.frame_size_i] = preserveExplicitMainSize ? Math.Max(basis, child._minShrinkMainSize) : basis;
+					child.Frame[layout.frame_size_i] = basis_size(child.Basis, basis_dim) - child_margin;
 				}
 
 				// Account for rounding when comparing fractional slots. Preserve the existing
@@ -592,6 +592,7 @@ namespace Microsoft.Maui.Layouts.Flex
 				float wrap_tolerance = item.UseExplicitContentSize ? FlexWrapTolerance : 0;
 #endif
 				float child_size = child.Frame[layout.frame_size_i];
+				float basis_deficit = preserveExplicitMainSize ? Math.Max(0, child._minShrinkMainSize - child_size) : 0;
 				float child_outer_size = child_size + child_margin;
 				bool canShrink = child_size > child._minShrinkMainSize;
 				if (layout.wrap)
@@ -607,7 +608,9 @@ namespace Microsoft.Maui.Layouts.Flex
 						(layout.size_dim > 0 && (keeps_desired_size || line_has_constrained_shrink ||
 						(constrains_shrink && child.Shrink > 0) ||
 						(line_has_fixed_size && layout.flex_shrinks == 0 && child.Shrink == 0))));
-					bool wraps = layout.flex_dim + wrap_tolerance < (use_outer_size ? child_outer_size : child_size);
+					float remaining = layout.flex_dim - line_basis_deficit;
+					float wrap_size = (use_outer_size ? child_outer_size : child_size) + basis_deficit;
+					bool wraps = remaining + wrap_tolerance < wrap_size;
 					float child_shrink_limit = float.PositiveInfinity;
 					if (item.UseExplicitContentSize && child.Shrink > 0)
 					{
@@ -616,10 +619,10 @@ namespace Microsoft.Maui.Layouts.Flex
 							? Math.Max(0, child_size - child_content_size) / child.Shrink : 0;
 					}
 					double total_shrink = layout.flex_shrinks + child.Shrink;
-					if (wraps && use_outer_size && layout.flex_dim > 0 && total_shrink > 0)
+					if (wraps && use_outer_size && remaining > 0 && total_shrink > 0)
 					{
 						// Each participant must be able to give up its own share of the deficit.
-						double shrink_per_unit = (child_outer_size - layout.flex_dim) / total_shrink;
+						double shrink_per_unit = (wrap_size - remaining) / total_shrink;
 						wraps = shrink_per_unit > Math.Min(line_shrink_limit, child_shrink_limit);
 					}
 
@@ -628,11 +631,12 @@ namespace Microsoft.Maui.Layouts.Flex
 					{
 						// The default test omits the candidate's margins. Keep it on this line only
 						// if the deficit can be absorbed without shrinking below the floors.
+						float reserved_size = child_size + basis_deficit;
 						min_outer_size = child_margin + (child.Shrink > 0
-							? Math.Min(child_size, child._minShrinkMainSize) : child_size);
-						// The default auto-sized slot already includes margins. Its extra trailing
-						// inset advances the next sibling, but does not extend this item's slot.
-						float trailing_inset = !hasExplicitMainSize && child.Basis.IsAuto && child.SelfSizing != null
+							? Math.Min(reserved_size, child._minShrinkMainSize) : reserved_size);
+						// The extra trailing inset advances the next sibling but does not extend
+						// the last auto-sized item's arrange slot, even with a fixed basis.
+						float trailing_inset = !hasExplicitMainSize && child.SelfSizing != null
 							? (layout.vertical
 								? (layout.reverse ? child.MarginTop : child.MarginBottom)
 								: (layout.reverse ? child.MarginLeft : child.MarginRight))
@@ -645,7 +649,7 @@ namespace Microsoft.Maui.Layouts.Flex
 					{
 						// Not enough space for this child on this line, layout the
 						// remaining items and move it to a new line.
-						layout_items(item, last_layout_child, i, relative_children_count, ref layout, inMeasureMode);
+						layout_items(item, last_layout_child, i, relative_children_count, ref layout, inMeasureMode, line_basis_deficit);
 
 						layout.reset();
 						last_layout_child = i;
@@ -655,6 +659,7 @@ namespace Microsoft.Maui.Layouts.Flex
 						line_shrink_limit = float.PositiveInfinity;
 						line_has_preserved_explicit_size = false;
 						line_min_outer_size = 0;
+						line_basis_deficit = 0;
 					}
 
 					if (track_preserved_wrap_size)
@@ -673,6 +678,8 @@ namespace Microsoft.Maui.Layouts.Flex
 						layout.line_dim = child_size2 + child.MarginThickness(!layout.vertical);
 					}
 				}
+
+				line_basis_deficit += basis_deficit;
 
 				if (child.Grow < 0
 					|| child.Shrink < 0)
@@ -722,7 +729,7 @@ namespace Microsoft.Maui.Layouts.Flex
 			}
 
 			// Layout remaining items in wrap mode, or everything otherwise.
-			layout_items(item, last_layout_child, item.Count, relative_children_count, ref layout, inMeasureMode);
+			layout_items(item, last_layout_child, item.Count, relative_children_count, ref layout, inMeasureMode, line_basis_deficit);
 
 			// In wrap mode we may need to tweak the position of each line according to
 			// the align_content property as well as the cross-axis size of items that
@@ -979,12 +986,60 @@ namespace Microsoft.Maui.Layouts.Flex
 			}
 		}
 
-		static void layout_items(Item item, int child_begin, int child_end, int children_count, ref flex_layout layout, bool inMeasureMode)
+		static void ReserveExplicitSizesIfNeeded(Item item, int child_begin, int child_end, ref flex_layout layout)
+		{
+			float growPerUnit = layout.flex_dim > 0 && layout.flex_grows > 0 ? layout.flex_dim / layout.flex_grows : 0;
+			bool needsReservation = false;
+			for (int i = child_begin; i < child_end; i++)
+			{
+				var child = layout.child_at(item, i);
+				if (child.IsVisible && child.Position != Position.Absolute && !float.IsNaN(layout.vertical ? child.Height : child.Width) &&
+					child.Frame[layout.frame_size_i] + growPerUnit * child.Grow < child._minShrinkMainSize)
+				{
+					needsReservation = true;
+					break;
+				}
+			}
+
+			if (!needsReservation)
+			{
+				return;
+			}
+
+			// Growth alone cannot cover the explicit sizes. Reserve them before
+			// redistributing the remaining space or shrinking the other items.
+			for (int i = child_begin; i < child_end; i++)
+			{
+				var child = layout.child_at(item, i);
+				if (!child.IsVisible || child.Position == Position.Absolute || float.IsNaN(layout.vertical ? child.Height : child.Width))
+				{
+					continue;
+				}
+
+				ref float size = ref child.Frame[layout.frame_size_i];
+				if (size < child._minShrinkMainSize)
+				{
+					if (!layout.mainAxisUnconstrained)
+					{
+						layout.flex_dim -= child._minShrinkMainSize - size;
+					}
+					size = child._minShrinkMainSize;
+				}
+			}
+		}
+
+		static void layout_items(Item item, int child_begin, int child_end, int children_count, ref flex_layout layout,
+			bool inMeasureMode, float basisDeficit)
 		{
 			if (children_count > (child_end - child_begin))
 				throw new ArgumentException($"The {children_count} must not be smaller than the requested range between {child_begin} and {child_end}", nameof(children_count));
 			if (children_count <= 0)
 				return;
+			if (basisDeficit > 0)
+			{
+				ReserveExplicitSizesIfNeeded(item, child_begin, child_end, ref layout);
+			}
+
 			bool shrink = !layout.useLegacyShrink && layout.flex_dim < 0 && layout.flex_shrinks > 0;
 			double shrinkPerFactor = shrink ? ResolveShrinkPerFactor(item, child_begin, child_end, ref layout) : 0;
 			if (shrinkPerFactor > 0 || (inMeasureMode && layout.hasRequestedMeasure))

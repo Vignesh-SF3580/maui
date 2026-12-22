@@ -828,6 +828,32 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			Assert.Equal(175, frame2.Width);
 		}
 
+		[Theory]
+		[InlineData(300, 150, 150)]
+		[InlineData(150, 125, 25)]
+		public void ExplicitWidthDoesNotReplaceBasisWhenGrowAlreadyCoversIt(
+			double availableWidth, double firstSlotWidth, double secondSlotWidth)
+		{
+			var root = new Grid();
+			var layout = new FlexLayout();
+			root.Add(layout);
+
+			var first = new FixedSizeLabel(100, 50) { WidthRequest = 100 };
+			var second = new FixedSizeLabel(100, 50);
+			foreach (var child in new[] { first, second })
+			{
+				FlexLayout.SetBasis(child, new FlexBasis(0));
+				FlexLayout.SetGrow(child, 1);
+				layout.Add(child);
+			}
+
+			layout.CrossPlatformMeasure(availableWidth, 50);
+			layout.CrossPlatformArrange(new Rect(0, 0, availableWidth, 50));
+
+			Assert.Equal(new Rect(0, 0, firstSlotWidth, 50), layout.GetFlexFrame(first));
+			Assert.Equal(new Rect(firstSlotWidth, 0, secondSlotWidth, 50), second.Frame);
+		}
+
 		// Records the constraints passed to MeasureOverride so tests can compare them
 		// with the size the view is ultimately arranged at.
 		class ConstraintRecordingView : View
@@ -1175,9 +1201,11 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 		}
 
 		[Theory]
-		[InlineData(89, true)]
-		[InlineData(90, false)]
-		public void DefaultWrapCountsAnAutoSizedTrailingMarginOnce(double availableWidth, bool wraps)
+		[InlineData(89, true, false)]
+		[InlineData(90, false, false)]
+		[InlineData(89, true, true)]
+		[InlineData(90, false, true)]
+		public void DefaultWrapCountsAnAutoSizedTrailingMarginOnce(double availableWidth, bool wraps, bool hasBasis)
 		{
 			var layout = new FlexLayout { Wrap = FlexWrap.Wrap };
 			new Grid().Add(layout);
@@ -1188,6 +1216,10 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			var autoItem = CreateHandlerBackedView(new Size(40, 20));
 			autoItem.Margin = new Thickness(0, 0, 10, 0);
 			FlexLayout.SetShrink(autoItem, 0);
+			if (hasBasis)
+			{
+				FlexLayout.SetBasis(autoItem, new FlexBasis(60));
+			}
 			layout.Add(explicitItem);
 			layout.Add(autoItem);
 
