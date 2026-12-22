@@ -518,6 +518,10 @@ namespace Microsoft.Maui.Controls
 
 		bool IsHorizontalMainAxis => Direction is FlexDirection.Row or FlexDirection.RowReverse;
 
+		// Match ComputeFrame: a filling child's maximum caps the outer slot before margins are removed.
+		static double CapAutoSizeSlot(double slot, Primitives.LayoutAlignment alignment, double maximum) =>
+			alignment == Primitives.LayoutAlignment.Fill ? Math.Min(slot, maximum) : slot;
+
 		void AddFlexItem(int index, IView child)
 		{
 			if (_root == null)
@@ -580,15 +584,14 @@ namespace Microsoft.Maui.Controls
 
 						if (useMainAxisContentSize && !it.Basis.IsAuto)
 						{
-							// Match ComputeFrame: a filling child's maximum caps the outer slot before margins are removed.
 							if (mainAxisIsHorizontal && !hasExplicitWidth && !float.IsNaN(w))
 							{
-								double slot = it.HasNonFillMainAxisAlignment ? w : Math.Min(w, child.MaximumWidth);
+								double slot = CapAutoSizeSlot(w, child.HorizontalLayoutAlignment, child.MaximumWidth);
 								sizeConstraints.Width = Math.Max(child.Margin.HorizontalThickness, Math.Min(sizeConstraints.Width, slot));
 							}
 							else if (!mainAxisIsHorizontal && !hasExplicitHeight && !float.IsNaN(h))
 							{
-								double slot = it.HasNonFillMainAxisAlignment ? h : Math.Min(h, child.MaximumHeight);
+								double slot = CapAutoSizeSlot(h, child.VerticalLayoutAlignment, child.MaximumHeight);
 								sizeConstraints.Height = Math.Max(child.Margin.VerticalThickness, Math.Min(sizeConstraints.Height, slot));
 							}
 						}
@@ -629,11 +632,19 @@ namespace Microsoft.Maui.Controls
 							{
 								sizeConstraints.Width = useMainAxisContentSize || hasExplicitWidth
 									? mainSize + child.Margin.HorizontalThickness : mainSize;
+								if (!hasExplicitWidth)
+								{
+									sizeConstraints.Width = CapAutoSizeSlot(sizeConstraints.Width, child.HorizontalLayoutAlignment, child.MaximumWidth);
+								}
 							}
 							else
 							{
 								sizeConstraints.Height = useMainAxisContentSize || hasExplicitHeight
 									? mainSize + child.Margin.VerticalThickness : mainSize;
+								if (!hasExplicitHeight)
+								{
+									sizeConstraints.Height = CapAutoSizeSlot(sizeConstraints.Height, child.VerticalLayoutAlignment, child.MaximumHeight);
+								}
 							}
 
 							// IView.Measure removes the margins before measuring the native view.

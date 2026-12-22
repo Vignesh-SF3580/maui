@@ -224,8 +224,11 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 			Assert.Equal(new Rect(50, 0, 50, 20), second.Frame);
 		}
 
-		[Fact]
-		public void ShrunkWrappingBasisItemWithMarginMeasuresAtItsArrangedWidth()
+		[Theory]
+		[InlineData(60, 10, double.PositiveInfinity, 10)]
+		[InlineData(80, 5, 50, 20)]
+		public void ShrunkWrappingBasisItemWithMarginMeasuresAtItsArrangedWidth(
+			double availableWidth, double sideMargin, double maximumWidth, double expectedX)
 		{
 			var layout = AttachWithExplicitContentSizing(new Grid(), new FlexLayout
 			{
@@ -237,18 +240,22 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 				.Returns(args =>
 				{
 					var width = args.ArgAt<double>(0);
-					return new Size(width, width < 40 ? 40 : 20);
+					return new Size(Math.Min(maximumWidth, width), width < 45 ? 40 : 20);
 				});
-			var child = new Label { Margin = new Thickness(10, 0), Handler = handler };
-			FlexLayout.SetBasis(child, new FlexBasis(80));
+			var child = new Label { Margin = new Thickness(sideMargin, 0), Handler = handler };
+			if (double.IsFinite(maximumWidth))
+			{
+				child.MaximumWidthRequest = maximumWidth;
+			}
+			FlexLayout.SetBasis(child, new FlexBasis((float)availableWidth + 20));
 			layout.Add(child);
 
-			var measured = layout.CrossPlatformMeasure(60, double.PositiveInfinity);
+			var measured = layout.CrossPlatformMeasure(availableWidth, double.PositiveInfinity);
 			layout.CrossPlatformArrange(new Rect(Point.Zero, measured));
 
 			handler.Received(2).GetDesiredSize(Arg.Is(40d), Arg.Any<double>());
-			Assert.Equal(new Size(60, 20), measured);
-			Assert.Equal(new Rect(10, 0, 40, 20), child.Frame);
+			Assert.Equal(new Size(availableWidth, 40), measured);
+			Assert.Equal(new Rect(expectedX, 0, 40, 40), child.Frame);
 		}
 
 		[Fact]
@@ -1165,6 +1172,31 @@ namespace Microsoft.Maui.Controls.Core.UnitTests.Layouts
 
 			Assert.Equal(new Rect(5, 0, 40, 40), first.Frame);
 			Assert.Equal(wraps ? new Rect(5, 40, 40, 40) : new Rect(55, 0, 40, 40), second.Frame);
+		}
+
+		[Theory]
+		[InlineData(89, true)]
+		[InlineData(90, false)]
+		public void DefaultWrapCountsAnAutoSizedTrailingMarginOnce(double availableWidth, bool wraps)
+		{
+			var layout = new FlexLayout { Wrap = FlexWrap.Wrap };
+			new Grid().Add(layout);
+
+			var explicitItem = CreateHandlerBackedView(new Size(40, 20));
+			explicitItem.WidthRequest = 40;
+			FlexLayout.SetShrink(explicitItem, 0);
+			var autoItem = CreateHandlerBackedView(new Size(40, 20));
+			autoItem.Margin = new Thickness(0, 0, 10, 0);
+			FlexLayout.SetShrink(autoItem, 0);
+			layout.Add(explicitItem);
+			layout.Add(autoItem);
+
+			var measured = layout.CrossPlatformMeasure(availableWidth, double.PositiveInfinity);
+			layout.CrossPlatformArrange(new Rect(0, 0, availableWidth, measured.Height));
+
+			Assert.Equal(wraps ? 40 : 20, measured.Height);
+			Assert.Equal(new Rect(0, 0, 40, 20), explicitItem.Frame);
+			Assert.Equal(wraps ? new Rect(0, 20, 40, 20) : new Rect(40, 0, 40, 20), autoItem.Frame);
 		}
 
 		[Theory]

@@ -630,8 +630,15 @@ namespace Microsoft.Maui.Layouts.Flex
 						// if the deficit can be absorbed without shrinking below the floors.
 						min_outer_size = child_margin + (child.Shrink > 0
 							? Math.Min(child_size, child._minShrinkMainSize) : child_size);
+						// The default auto-sized slot already includes margins. Its extra trailing
+						// inset advances the next sibling, but does not extend this item's slot.
+						float trailing_inset = !hasExplicitMainSize && child.Basis.IsAuto && child.SelfSizing != null
+							? (layout.vertical
+								? (layout.reverse ? child.MarginTop : child.MarginBottom)
+								: (layout.reverse ? child.MarginLeft : child.MarginRight))
+							: 0;
 						wraps |= relative_children_count > 0 && (line_has_preserved_explicit_size || preserveExplicitMainSize) &&
-							line_min_outer_size + min_outer_size > layout.size_dim + wrap_tolerance;
+							line_min_outer_size + min_outer_size - trailing_inset > layout.size_dim + wrap_tolerance;
 					}
 
 					if (wraps)
